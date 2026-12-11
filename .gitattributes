@@ -1,0 +1,20 @@
+.gitattributes      export-ignore
+*README.md          export-ignore
+
+text=auto
+
+# Repo Files
+.gitattributes  text
+*.md            text
+
+# Source files
+*.lua           text
+*.xml           text
+*.toc           text
+
+# Fonts
+*.ttf           binary
+
+# Textures
+*.blp           binary
+*.tga           binary
