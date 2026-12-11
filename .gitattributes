@@ -1,7 +1,8 @@
 .gitattributes      export-ignore
 *README.md          export-ignore
+/screenshots        export-ignore
 
-text=auto
+* text=auto
 
 # Repo Files
 .gitattributes  text
