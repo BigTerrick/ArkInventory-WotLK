@@ -9,7 +9,7 @@
 ## Title-zhCN: [背包]ArkInventory 整合背包银行
 ## Author: Arkayenro
 ## Email: arkayenro at gmail dot com
-## Version: 3.02
+## Version: 3.02.54-fix1
 ## DefaultState: Enabled
 ## LoadOnDemand: 0
 ## SavedVariables: ARKINVDB
