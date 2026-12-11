@@ -31,11 +31,12 @@ Items get a default category from several sources: your professions, tooltip sca
 
 ## Installation
 
-1. Download this repository: click **Code**, then **Download ZIP**, or download a release from the Releases page.
-2. Copy the **`ArkInventory`** and **`ArkInventoryRules`** folders into `World of Warcraft\Interface\AddOns\`.
-   The folders must sit directly in `AddOns`, for example `Interface\AddOns\ArkInventory\ArkInventory.toc`, not inside an extra folder.
-3. If you already use ArkInventory 3.02.54, just replace the two folders. Your settings are kept.
-4. Start the game, or type `/reload` if you're already logged in.
+1. Download this repository: click **Code**, then **Download ZIP**. You can also get it from [Warperia](https://warperia.com/addon-wotlk/arkinventory-2/), listed as "ArkInventory - Updated".
+2. Unzip it. You'll get a folder called `ArkInventory-WotLK-main`. Don't copy that folder itself into AddOns.
+3. Open `ArkInventory-WotLK-main` and copy the **`ArkInventory`** and **`ArkInventoryRules`** folders from inside it into `World of Warcraft\Interface\AddOns\`.
+   When you're done, this file should exist: `Interface\AddOns\ArkInventory\ArkInventory.toc`
+4. If you already use ArkInventory 3.02.54, replace the two existing folders. Your settings are kept.
+5. If this is a new install, restart the game completely. WoW only finds new addons at startup. If you only replaced existing folders, `/reload` is enough.
 
 ## Key bindings
 
@@ -61,5 +62,6 @@ Items get a default category from several sources: your professions, tooltip sca
 ## Sources
 
 - Original release: [CurseForge, ArkInventory 3.02.54 BETA 17-00-Cataclysm](https://www.curseforge.com/wow/addons/ark-inventory/files/all?page=1&pageSize=50&version=3.3.5&gameVersionTypeId=517&showAlphaFiles=hide), file ID 458795, uploaded 2010-10-12 by Arkayenro (supports 3.3.5 and 4.0.1)
-- Same version on [Warperia](https://warperia.com/addon-wotlk/arkinventory/)
+- Same original version on [Warperia](https://warperia.com/addon-wotlk/arkinventory/)
+- This fixed version on Warperia: [ArkInventory - Updated](https://warperia.com/addon-wotlk/arkinventory-2/)
 - The first commit in this repository is the unmodified upstream code, tagged `v3.02.54-beta-17-00-cataclysm`. Every change since then is in its own commit.
