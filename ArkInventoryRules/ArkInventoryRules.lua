@@ -591,7 +591,16 @@ function ArkInventoryRules.System.outfit( ... )
 		
 	end	
 	
-	if IsAddOnLoaded( "Outfitter" ) and Outfitter_IsInitialized( ) then
+	-- FIX: always check the blizzard equipment manager first.  it is available
+	-- immediately and is checked by item id, so it does not depend on timing.
+	-- previously, if Outfitter was loaded the blizzard sets were never checked,
+	-- and Outfitter is not ready straight after login / reload / bank open, so the
+	-- first check failed, a lower priority rule matched, and that was cached.
+	if ArkInventoryRules.System.outfit_blizzard( ... ) then
+		return true
+	end
+	
+	if IsAddOnLoaded( "Outfitter" ) and Outfitter_IsInitialized and Outfitter_IsInitialized( ) then
 		return ArkInventoryRules.System.outfit_outfitter( ... )
 	elseif IsAddOnLoaded( "ItemRack" ) then
 		return ArkInventoryRules.System.outfit_itemrack( ... )
@@ -600,11 +609,13 @@ function ArkInventoryRules.System.outfit( ... )
 		--return ArkInventoryRules.System.outfit_closetgnome( t, ArkInventoryRules.Object.h )
 	end
 	
-	return ArkInventoryRules.System.outfit_blizzard( ... )
+	return false
 	
 end
 
 function ArkInventoryRules.System.outfit_outfitter( ... )
+	
+	local fn = "outfit"
 	
 	if not ArkInventoryRules.Object.h or not IsAddOnLoaded( "Outfitter" ) or not Outfitter_IsInitialized( ) then
 		return false
@@ -655,6 +666,8 @@ function ArkInventoryRules.System.outfit_outfitter( ... )
 end
 
 function ArkInventoryRules.System.outfit_closetgnome( ... )
+	
+	local fn = "outfit"
 	
 	-- latest closet gone is using the blizzard quipment manager for the back end
 	if not ArkInventoryRules.Object.h or not IsAddOnLoaded( "ClosetGnome" ) then
@@ -715,6 +728,8 @@ function ArkInventoryRules.System.outfit_closetgnome( ... )
 end
 
 function ArkInventoryRules.System.outfit_itemrack( ... )
+	
+	local fn = "outfit"
 
 	-- item rack 2.1
 
@@ -774,8 +789,29 @@ function ArkInventoryRules.System.outfit_blizzard( ... )
 
 	-- blizzard equipment manager
 	
+	-- FIX: the original code resolved each set slot to a live item link via
+	-- GetEquipmentSetLocations + GetInventoryItemLink/GetContainerItemLink and
+	-- compared it with the item link.  Those lookups return nil for anything in
+	-- the bank while the bank is closed (offline bank view, bag opened first),
+	-- and the location table is stale for a moment after items are moved.  The
+	-- rule then failed, a lower priority rule matched, and that wrong result was
+	-- cached per slot until something cleared the rule cache (eg editing a rule).
+	-- Set membership is now checked by item id, which does not depend on where
+	-- the item is or whether the bank is open.
+	
+	local fn = "outfit"
+	
+	if not ArkInventoryRules.Object.h then
+		return false
+	end
+	
 	local equipsets = GetNumEquipmentSets( )
-	if equipsets == 0 then
+	if not equipsets or equipsets == 0 then
+		return false
+	end
+	
+	local itemid = tonumber( string.match( ArkInventoryRules.Object.h, "item:(%-?%d+)" ) or 0 ) or 0
+	if itemid <= 1 then
 		return false
 	end
 	
@@ -785,27 +821,50 @@ function ArkInventoryRules.System.outfit_blizzard( ... )
 	for setnum = 1, equipsets do 
 		
 		local setname = GetEquipmentSetInfo( setnum )
-		local set = GetEquipmentSetLocations( setname )
 		
-		for k, location in pairs( set ) do
+		if setname then
 			
-			local wearing, bank, bags, slot, bag = EquipmentManager_UnpackLocation( location )
-			if wearing or bank or bags then
+			local found = false
+			
+			if GetEquipmentSetItemIDs then
 				
-				local h
-				
-				if not bags then 
-					h = GetInventoryItemLink( "player", slot )  --being worn or in bank
-				else
-					h = GetContainerItemLink( bag, slot )  -- player bags or bank bags
+				-- 0 = empty slot, 1 = ignored slot, anything else is an item id
+				local ids = GetEquipmentSetItemIDs( setname )
+				if ids then
+					for _, id in pairs( ids ) do
+						if id and id == itemid then
+							found = true
+							break
+						end
+					end
 				end
 				
-				if h == ArkInventoryRules.Object.h then
-					tinsert( Outfits, string.trim( setname ) )
-					--ArkInventory.OutputDebug( "found ", h, " in set [", setname, ":", k, "] [", bag, ".", slot, "]" )
-					break
+			else
+				
+				-- fallback: original location based lookup
+				local set = GetEquipmentSetLocations( setname )
+				if set then
+					for _, location in pairs( set ) do
+						local wearing, bank, bags, slot, bag = EquipmentManager_UnpackLocation( location )
+						if wearing or bank or bags then
+							local h
+							if not bags then 
+								h = GetInventoryItemLink( "player", slot )  --being worn or in bank
+							else
+								h = GetContainerItemLink( bag, slot )  -- player bags or bank bags
+							end
+							if h and tonumber( string.match( h, "item:(%-?%d+)" ) or 0 ) == itemid then
+								found = true
+								break
+							end
+						end
+					end
 				end
 				
+			end
+			
+			if found then
+				tinsert( Outfits, string.trim( setname ) )
 			end
 			
 		end
@@ -2033,3 +2092,67 @@ end
 function ArkInventoryRules.Frame_Rules_Button_View_Remove( frame )
 	return ArkInventoryRules.Frame_Rules_Button_Modify( frame, "R" )
 end
+
+
+-- ===========================================================================
+-- FIX: Outfitter-only outfits (ones that are not blizzard equipment sets) can
+-- still be checked before Outfitter is ready.  rule results are cached, so
+-- re-check everything once when Outfitter finishes initialising, and once a
+-- moment after the bank opens (Outfitter needs to see the bank contents too).
+-- ===========================================================================
+
+local AIO_Watch = CreateFrame( "Frame" )
+AIO_Watch.outfitterReady = false
+AIO_Watch.bankDelay = nil
+AIO_Watch.elapsed = 0
+
+local function AIO_Recheck( )
+	if ArkInventoryRules:IsEnabled( ) then
+		ArkInventory.ItemCacheClear( )
+		ArkInventory.Frame_Main_Generate( nil, ArkInventory.Const.Window.Draw.Recalculate )
+	end
+end
+
+AIO_Watch:SetScript( "OnUpdate", function( self, elapsed )
+	
+	if not IsAddOnLoaded( "Outfitter" ) then
+		self:Hide( )
+		return
+	end
+	
+	self.elapsed = self.elapsed + elapsed
+	if self.elapsed < 0.5 then return end
+	local step = self.elapsed
+	self.elapsed = 0
+	
+	if not self.outfitterReady then
+		if Outfitter_IsInitialized and Outfitter_IsInitialized( ) then
+			self.outfitterReady = true
+			AIO_Recheck( )
+		end
+	end
+	
+	if self.bankDelay then
+		self.bankDelay = self.bankDelay - step
+		if self.bankDelay <= 0 then
+			self.bankDelay = nil
+			if self.outfitterReady then
+				AIO_Recheck( )
+			end
+		end
+	end
+	
+	if self.outfitterReady and not self.bankDelay then
+		self:Hide( )
+	end
+	
+end )
+
+AIO_Watch:RegisterEvent( "BANKFRAME_OPENED" )
+AIO_Watch:SetScript( "OnEvent", function( self, event )
+	if event == "BANKFRAME_OPENED" and IsAddOnLoaded( "Outfitter" ) then
+		self.bankDelay = 1.5
+		self.elapsed = 0
+		self:Show( )
+	end
+end )
